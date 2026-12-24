@@ -159,8 +159,7 @@ ipcMain.handle('chunari:print-bluetooth', async (event, rawEscPosData, comPort =
     const tmpFile = path.join(os.tmpdir(), `chunari_receipt_${Date.now()}.bin`);
 
     try {
-      const feedTrailer = Buffer.from('\n\n\n\n\n\x1Bd\x05', 'binary');
-      const buf = Buffer.concat([Buffer.from(String(rawEscPosData || ''), 'binary'), feedTrailer]);
+      const buf = Buffer.from(String(rawEscPosData || ''), 'binary');
       fs.writeFileSync(tmpFile, buf);
 
       execFile('cmd.exe', ['/c', 'copy', '/b', tmpFile, portPath], (err) => {
