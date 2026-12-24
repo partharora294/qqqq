@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const DATA_DIR = 'C:\\ChunariEthnicStore';
 const DB_FILE = path.join(DATA_DIR, 'database.json');
@@ -118,7 +120,7 @@ ipcMain.handle('chunari:get-printers', async (event) => {
   }
 });
 
-// IPC: Direct Raw ESC/POS Printing to COM4 with POS-58-Series Spooler Fallback
+// IPC: Direct Raw ESC/POS Printing to COM4 via Windows binary copy (matches CMD behavior)
 ipcMain.handle('chunari:print-bluetooth', async (event, rawEscPosData, comPort = 'COM4') => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const printers = win ? await event.sender.getPrintersAsync() : [];
@@ -154,20 +156,29 @@ ipcMain.handle('chunari:print-bluetooth', async (event, rawEscPosData, comPort =
 
   return new Promise((resolve) => {
     const portPath = `\\\\.\\${comPort}`;
+    const tmpFile = path.join(os.tmpdir(), `chunari_receipt_${Date.now()}.bin`);
+
     try {
       const feedTrailer = Buffer.from('\n\n\n\n\n\x1Bd\x05', 'binary');
       const buf = Buffer.concat([Buffer.from(String(rawEscPosData || ''), 'binary'), feedTrailer]);
-      fs.writeFile(portPath, buf, async (err) => {
+      fs.writeFileSync(tmpFile, buf);
+
+      execFile('cmd.exe', ['/c', 'copy', '/b', tmpFile, portPath], (err) => {
+        try {
+          fs.unlinkSync(tmpFile);
+        } catch {}
         if (!err) {
           resolve({ ok: true, via: 'com', port: comPort });
           return;
         }
-        console.error(`Raw COM port print error on ${portPath}:`, err);
-        const result = await trySpoolerFallback(`Could not open ${comPort}: ${err.message}`);
-        resolve(result);
+        console.error(`Raw COM port copy error on ${portPath}:`, err);
+        trySpoolerFallback(`Could not print to ${comPort}: ${err.message}`).then(resolve);
       });
     } catch (err) {
-      trySpoolerFallback(`Could not open ${comPort}: ${err.message}`).then(resolve);
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+      trySpoolerFallback(`Could not prepare print job for ${comPort}: ${err.message}`).then(resolve);
     }
   });
 });
