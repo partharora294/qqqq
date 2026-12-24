@@ -185,7 +185,7 @@ const buildNativeEscPosWithHardwareQRs = (receipt, profile) => {
     out += ALIGN_CENTER + makeEscPosQr(profile.reviewQrUrl.trim(), 6) + '\n' + ALIGN_LEFT;
   }
 
-  out += '\n\n\n\n\n' + ESC + 'd\x05';
+  out += '\n\n' + ESC + 'd\x02';
   return out;
 };
 
